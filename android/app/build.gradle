@@ -4,27 +4,14 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
-def localProperties = new Properties()
-def localPropertiesFile = rootProject.file('local.properties')
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.withReader('UTF-8') { reader ->
-        localProperties.load(reader)
-    }
-}
-
-def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
-if (flutterVersionCode == null) {
-    flutterVersionCode = '1'
-}
-
-def flutterVersionName = localProperties.getProperty('flutter.versionName')
-if (flutterVersionName == null) {
-    flutterVersionName = '1.0'
-}
-
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
-if (keystorePropertiesFile.exists()) {
+if (System.getenv('RELEASE_KEYSTORE')) {
+    keystoreProperties['storeFile'] = System.getenv('RELEASE_KEYSTORE')
+    keystoreProperties['keyAlias'] = 'upload'
+    keystoreProperties['storePassword'] = System.getenv('KEYSTORE_PASSWORD')
+    keystoreProperties['keyPassword'] = System.getenv('KEYSTORE_PASSWORD')
+} else if (keystorePropertiesFile.exists()) {
    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
@@ -50,8 +37,8 @@ android {
         applicationId "com.mtlkms.revelation_mobile_midi_to_mml"
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion flutter.targetSdkVersion
-        versionCode flutterVersionCode.toInteger()
-        versionName flutterVersionName
+        versionCode flutter.versionCode
+        versionName flutter.versionName
     }
 
 	signingConfigs {

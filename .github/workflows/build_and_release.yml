@@ -1,127 +1,132 @@
-name: Build and release
+name: GitHub Release
+
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
 
 jobs:
-  publish-android:
-    runs-on: windows-latest
+  verify:
+    runs-on: ubuntu-24.04
     steps:
-      # -------------------------
-      # Setup
-      # -------------------------
-
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: "zulu"
-          java-version: "17"
-          cache: "gradle"
-
+      - name: Check release tag against pubspec
+        run: |
+          version=$(awk '/^version:/ {split($2, v, "+"); print v[1]}' pubspec.yaml)
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Run this workflow on the existing v$version tag."
+            exit 1
+          fi
       - uses: subosito/flutter-action@v2
         with:
-          channel: "stable"
+          channel: stable
           cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
 
-      - run: flutter pub get
-
-      # -------------------------
-      # Setup android
-      # -------------------------
-
-      - name: Create upload keystore file
-        run: |
-          $bytes = [Convert]::FromBase64String("${{ secrets.KEYSTORE_BASE64 }}")
-          [IO.File]::WriteAllBytes("D:/keystore.jks", $bytes)
-
-      - name: Create key.properties file
-        run: |
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}" > ./android/key.properties
-          echo "keyPassword=${{ secrets.KEYSTORE_PASSWORD }}" >> ./android/key.properties
-          echo "keyAlias=upload" >> ./android/key.properties
-          echo "storeFile=D:/keystore.jks" >> ./android/key.properties
-
-      # -------------------------
-      # Build android
-      # -------------------------
-
-      - name: Build release for android
-        run: flutter build appbundle --release
-
-      # -------------------------
-      # Publish android
-      # -------------------------
-
-      - name: Publish to play store
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          packageName: com.mtlkms.revelation_mobile_midi_to_mml
-          releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          track: alpha
-          status: completed
-
-  github-release:
-    runs-on: windows-latest
-    permissions: write-all
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2022
+            suffix: windows-x64.zip
+          - platform: android
+            runner: ubuntu-24.04
+            suffix: android.apk
+          - platform: linux
+            runner: ubuntu-22.04
+            suffix: linux-x86_64.AppImage
+    runs-on: ${{ matrix.runner }}
+    env:
+      ASSET: MIDI-to-MML-${{ github.ref_name }}-${{ matrix.suffix }}
     steps:
-      # -------------------------
-      # Setup
-      # -------------------------
-
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
         with:
-          distribution: "zulu"
-          java-version: "17"
-          cache: "gradle"
-
+          distribution: temurin
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          channel: "stable"
+          channel: stable
           cache: true
+      - run: flutter pub get --enforce-lockfile
 
-      - run: flutter pub get
-
-      - name: Install fastforge
-        run: dart pub global activate fastforge
-
-      # -------------------------
-      # Setup android
-      # -------------------------
-
-      - name: Create upload keystore file
+      - name: Package portable Windows app
+        if: matrix.platform == 'windows'
+        shell: pwsh
         run: |
-          $bytes = [Convert]::FromBase64String("${{ secrets.KEYSTORE_BASE64 }}")
-          [IO.File]::WriteAllBytes("D:/keystore.jks", $bytes)
+          flutter build windows --release --no-pub
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bundle = 'build/windows/x64/runner/Release'
+          if (!(Test-Path "$bundle/midi_to_mml.exe")) { throw 'Missing Windows executable' }
+          Compress-Archive -Path "$bundle/*" -DestinationPath $env:ASSET
 
-      - name: Create key.properties file
+      - name: Build signed universal APK
+        if: matrix.platform == 'android'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}" > ./android/key.properties
-          echo "keyPassword=${{ secrets.KEYSTORE_PASSWORD }}" >> ./android/key.properties
-          echo "keyAlias=upload" >> ./android/key.properties
-          echo "storeFile=D:/keystore.jks" >> ./android/key.properties
+          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" "${KEYSTORE_PASSWORD:?Missing KEYSTORE_PASSWORD}"
+          export RELEASE_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          trap 'rm -f "$RELEASE_KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE"
+          unset KEYSTORE_BASE64
+          flutter build apk --release --no-pub
+          cp build/app/outputs/flutter-apk/app-release.apk "$ASSET"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify "$ASSET"
 
-      # -------------------------
-      # Build
-      # -------------------------
+      - name: Package Linux AppImage
+        if: matrix.platform == 'linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev desktop-file-utils
+          flutter build linux --release --no-pub
+          repo=AppImage/appimagetool
+          digest=$(gh api "repos/$repo/releases/latest" --jq '.assets[] | select(.name=="appimagetool-x86_64.AppImage") | .digest')
+          gh release download --repo "$repo" --pattern appimagetool-x86_64.AppImage --output "$RUNNER_TEMP/appimagetool"
+          echo "${digest#sha256:}  $RUNNER_TEMP/appimagetool" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          PATH="$RUNNER_TEMP:$PATH" bash tool/appimage.sh "$ASSET"
 
-      - name: Build releases
-        run: fastforge release --name default
-
-      # -------------------------
-      # Release on github
-      # -------------------------
-
-      - name: Github release
-        uses: ncipollo/release-action@v1
+      - uses: actions/upload-artifact@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          artifacts: dist/*/*
-          generateReleaseNotes: true
-          artifactErrorsFailBuild: true
-          draft: true
+          name: ${{ matrix.platform }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish verified tag and downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          prefix="MIDI-to-MML-$GITHUB_REF_NAME"
+          sha256sum "$prefix-windows-x64.zip" "$prefix-android.apk" "$prefix-linux-x86_64.AppImage" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "MIDI to MML $GITHUB_REF_NAME" --generate-notes "$prefix"-* SHA256SUMS

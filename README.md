@@ -34,6 +34,20 @@ Choose **Open MIDI** or drop a file onto the window. The importer accepts Standa
 
 The converter rounds absolute note and tempo positions to the selected grid. A change during a rest divides the rest. A change during a sustained chord starts a new chord at the new tempo. The preview renders the converted tracks into a single in-memory WAV before playback. Longer songs take more time and memory to prepare. Preview is limited to 30 minutes. Export works independently of playback.
 
+## GitHub Releases
+
+The **GitHub Release** workflow runs on version tags. For the current `2.0.0+5` in `pubspec.yaml`, the matching tag is `v2.0.0`. The build number after `+` is the Android version code. A branch push runs checks only. To retry a failed release, rerun its workflow on the same tag.
+
+After analysis, tests and all three builds pass, the workflow publishes these files together with `SHA256SUMS` on GitHub Releases.
+
+| Platform | Download | How to run |
+| --- | --- | --- |
+| Windows x64 | Portable ZIP | Extract the whole archive and run `midi_to_mml.exe`. |
+| Android | Signed universal APK | Install the APK on the device. |
+| Linux x86-64 | AppImage | Make the file executable with `chmod +x` and launch it. GTK 3 and GStreamer with WAV playback support are required. |
+
+Android signing uses the repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. The keystore must contain the `upload` alias with the same key and store password. Local builds can still use `android/key.properties`. No store credentials are required.
+
 ## Development
 
 - `lib/midi.dart` reads MIDI bytes and retains the original ticks for edits.
