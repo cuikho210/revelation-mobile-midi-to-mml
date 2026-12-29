@@ -98,7 +98,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+          # libunwind-dev must be named explicitly: libgstreamer1.0-dev depends
+          # on it, but the ubuntu-22.04 runner ships the conflicting
+          # libunwind-14-dev (via libc++-dev), so apt otherwise fails with
+          # "libgstreamer1.0-dev : Depends: libunwind-dev" / held broken packages.
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libunwind-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev desktop-file-utils
           flutter build linux --release --no-pub
           repo=AppImage/appimagetool
