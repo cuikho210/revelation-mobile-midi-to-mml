@@ -17,6 +17,30 @@
   <p>A tool used to convert MIDI files into MML code used in Revelation Mobile</p>
 </div>
 
+## Run v2
+
+Use Flutter stable with Dart 3.14 or newer. Run these commands from the repository root.
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
+
+For Linux, install the Flutter desktop development packages and GStreamer with its development headers and WAV playback plugins. For Android, use the Android SDK and JDK 17 or later.
+
+Choose **Open MIDI** or drop a file onto the window. The importer accepts Standard MIDI format 0 and 1 with ticks per quarter note. Select a track from the sidebar or the phone dropdown. Use the track menu to rename, split, merge, balance, remap keys or switch SoundFonts. **Copy** copies one track. The download button saves all tracks as UTF-8 text.
+
+The converter rounds absolute note and tempo positions to the selected grid. A change during a rest divides the rest. A change during a sustained chord starts a new chord at the new tempo. The preview renders the converted tracks into a single in-memory WAV before playback. Longer songs take more time and memory to prepare. Preview is limited to 30 minutes. Export works independently of playback.
+
+## Development
+
+- `lib/midi.dart` reads MIDI bytes and retains the original ticks for edits.
+- `lib/conversion.dart` produces MML and timestamped ranges for playback highlighting.
+- `lib/player/` parses standalone MML and renders SoundFont audio.
+- `test/` covers conversion, MML round trips, SoundFont synthesis and editor interactions. The fixtures include the tempo changes reported in [issue #18](https://github.com/cuikho210/revelation-mobile-midi-to-mml/issues/18).
+
 ## Why Choose This Tool?
 
 - Keep chords intact without splitting into multiple tracks
@@ -88,12 +112,12 @@ For example, v10 sets the note's velocity to 10, resulting in a moderately loud 
 
 ## Song options guide
 
-### Auto Boot Velocity
+### Boost to Maximum
 
 Automatically increases the velocity to the highest level within the defined range.  
 The boost is calculated from the current maximum velocity to the highest note velocity.
 
-### Auto Equalize Note Length
+### Balance Notes on Split
 
 Automatically balances the number of notes between two tracks when performing a split action, ensuring even distribution.
 
@@ -101,7 +125,7 @@ Automatically balances the number of notes between two tracks when performing a 
 
 By default, the velocity range is 0-15. The velocity min and velocity max define the minimum and maximum range within which notes are allowed.
 
-### Min Gap for Chord
+### Chord Gap
 
 In MML:
 

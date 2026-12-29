@@ -1,0 +1,34 @@
+name: midi_to_mml
+description: Convert MIDI scores to Revelation Mobile MML.
+publish_to: none
+version: 2.0.0+5
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^10.3.10
+  audioplayers: ^6.5.1
+  dart_melty_soundfont: ^2.0.0
+  desktop_drop: ^0.8.0
+  material_ui: ^1.14.0
+  get_storage: ^2.1.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  msix: ^3.16.7
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/soundfonts/
+    - assets/keymap/
+msix_config:
+  display_name: MIDI to MML
+  publisher_display_name: cuikho210
+  publisher: CN=686422A7-5A4A-4633-BAB3-4CB07D6870A6
+  identity_name: cuikho210.MIDItoMML
+  msix_version: 2.0.0.0
+  logo_path: ./icon.png
+  msstore_appId: 9NWBRMHF4TLH
+  store: true

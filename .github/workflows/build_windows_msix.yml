@@ -5,9 +5,6 @@ on:
 jobs:
   build-windows-msix:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: ./gui
     steps:
       # -------------------------
       # Setup
@@ -20,11 +17,7 @@ jobs:
           channel: "stable"
           cache: true
 
-      - name: Install rinf
-        run: cargo install rinf_cli
-
-      - name: Generate message code
-        run: rinf gen
+      - run: flutter pub get
 
       # -------------------------
       # Build windows
@@ -40,4 +33,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: msix-package
-          path: gui/build/msix/*.msix
+          path: build/msix/*.msix
