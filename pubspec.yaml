@@ -17,8 +17,17 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  msix: ^3.18.0
 flutter:
   uses-material-design: true
   assets:
     - assets/soundfonts/
     - assets/keymap/
+
+msix_config:
+  display_name: MIDI to MML
+  publisher_display_name: cuikho210
+  publisher: CN=686422A7-5A4A-4633-BAB3-4CB07D6870A6
+  identity_name: cuikho210.MIDItoMML
+  logo_path: ./icon.png
+  store: true

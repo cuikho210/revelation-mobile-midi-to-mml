@@ -40,13 +40,15 @@ The **GitHub Release** workflow runs on version tags. For the current `2.0.0+5` 
 
 After analysis, tests and all three builds pass, the workflow publishes these files together with `SHA256SUMS` on GitHub Releases.
 
-| Platform | Download | How to run |
+| Platform | Download | Use |
 | --- | --- | --- |
 | Windows x64 | Portable ZIP | Extract the whole archive and run `midi_to_mml.exe`. |
+| Microsoft Store | Windows x64 MSIX | Upload manually in Partner Center under Packages. |
+| Google Play | Signed Android App Bundle (AAB) | Upload manually in Play Console when creating a release. |
 | Android | Signed universal APK | Install the APK on the device. |
 | Linux x86-64 | AppImage | Make the file executable with `chmod +x` and launch it. GTK 3 and GStreamer with WAV playback support are required. |
 
-Android signing uses the repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. The keystore must contain the `upload` alias with the same key and store password. Local builds can still use `android/key.properties`. No store credentials are required.
+Android signing uses the repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. The keystore must contain the `upload` alias with the same key and store password. Local builds can still use `android/key.properties`. The MSIX uses the existing Microsoft Store identity and derives its version from the release number with a final zero (for example, `2.0.0.0`). The workflow publishes only to GitHub. Both store submissions are manual and require no store API credentials in Actions.
 
 ## Development
 

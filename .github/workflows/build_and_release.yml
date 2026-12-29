@@ -39,16 +39,13 @@ jobs:
         include:
           - platform: windows
             runner: windows-2022
-            suffix: windows-x64.zip
           - platform: android
             runner: ubuntu-24.04
-            suffix: android.apk
           - platform: linux
             runner: ubuntu-22.04
-            suffix: linux-x86_64.AppImage
     runs-on: ${{ matrix.runner }}
     env:
-      ASSET: MIDI-to-MML-${{ github.ref_name }}-${{ matrix.suffix }}
+      PREFIX: MIDI-to-MML-${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -62,7 +59,7 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
 
-      - name: Package portable Windows app
+      - name: Package portable ZIP and Microsoft Store MSIX
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
@@ -70,9 +67,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $bundle = 'build/windows/x64/runner/Release'
           if (!(Test-Path "$bundle/midi_to_mml.exe")) { throw 'Missing Windows executable' }
-          Compress-Archive -Path "$bundle/*" -DestinationPath $env:ASSET
+          Compress-Archive -Path "$bundle/*" -DestinationPath "$env:PREFIX-windows-x64.zip"
+          dart run msix:create --build-windows false --output-path "$env:GITHUB_WORKSPACE" --output-name "$env:PREFIX-windows-x64"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path "$env:PREFIX-windows-x64.msix")) { throw 'Missing Store package' }
 
-      - name: Build signed universal APK
+      - name: Build signed universal APK and Play Store bundle
         if: matrix.platform == 'android'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -85,9 +85,12 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE"
           unset KEYSTORE_BASE64
           flutter build apk --release --no-pub
-          cp build/app/outputs/flutter-apk/app-release.apk "$ASSET"
+          cp build/app/outputs/flutter-apk/app-release.apk "$PREFIX-android.apk"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify "$ASSET"
+          "$tools/apksigner" verify "$PREFIX-android.apk"
+          flutter build appbundle --release --no-pub
+          cp build/app/outputs/bundle/release/app-release.aab "$PREFIX-android.aab"
+          jarsigner -verify -J-Duser.language=en "$PREFIX-android.aab" | grep -F 'jar verified.'
 
       - name: Package Linux AppImage
         if: matrix.platform == 'linux'
@@ -103,12 +106,12 @@ jobs:
           gh release download --repo "$repo" --pattern appimagetool-x86_64.AppImage --output "$RUNNER_TEMP/appimagetool"
           echo "${digest#sha256:}  $RUNNER_TEMP/appimagetool" | sha256sum --check
           chmod +x "$RUNNER_TEMP/appimagetool"
-          PATH="$RUNNER_TEMP:$PATH" bash tool/appimage.sh "$ASSET"
+          PATH="$RUNNER_TEMP:$PATH" bash tool/appimage.sh "$PREFIX-linux-x86_64.AppImage"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
-          path: ${{ env.ASSET }}
+          path: ${{ env.PREFIX }}-*
           if-no-files-found: error
 
   publish:
@@ -127,6 +130,11 @@ jobs:
         run: |
           cd dist
           prefix="MIDI-to-MML-$GITHUB_REF_NAME"
-          sha256sum "$prefix-windows-x64.zip" "$prefix-android.apk" "$prefix-linux-x86_64.AppImage" > SHA256SUMS
+          files=(
+            "$prefix-windows-x64.zip" "$prefix-windows-x64.msix"
+            "$prefix-android.apk" "$prefix-android.aab"
+            "$prefix-linux-x86_64.AppImage"
+          )
+          sha256sum "${files[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "MIDI to MML $GITHUB_REF_NAME" --generate-notes "$prefix"-* SHA256SUMS
+            --title "MIDI to MML $GITHUB_REF_NAME" --generate-notes "${files[@]}" SHA256SUMS
