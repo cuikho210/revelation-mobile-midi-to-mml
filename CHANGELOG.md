@@ -1,4 +1,4 @@
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-29
 
 - Moved the Flutter app to the project root and rewrote conversion and playback in Dart.
 - Added a desktop track sidebar and a compact mobile track selector.
